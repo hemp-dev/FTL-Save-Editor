@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- Edit classic FTL profiles (`prof.sav`) and Advanced Edition profiles (`ae_prof.sav`) directly in your browser.
+- Manage ship and layout unlocks, achievements, and per-layout victory difficulty.
+- Edit run statistics, crew record amounts, and existing scores.
+- Review and undo profile edits, then download a copy with the appropriate filename.
+
 ## 0.1.0
 
 - Edit vanilla FTL and Advanced Edition runs in a browser, with a standalone HTML download for offline use.
