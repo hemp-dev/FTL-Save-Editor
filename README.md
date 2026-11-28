@@ -2,7 +2,7 @@
 
 Edit a single-player save for **FTL: Faster Than Light** in your web browser. Open `continue.sav`, make your changes, and download an edited copy. The editor runs as a static web page. Your save and any game artwork you select stay on your device.
 
-[Open the web editor](https://hemp-dev.github.io/FTL-Save-Editror/) · [Download the offline HTML](https://github.com/hemp-dev/FTL-Save-Editror/releases/latest) · [Official FTL website](https://subsetgames.com/ftl.html)
+[Open the web editor](https://hemp-dev.github.io/FTL-Save-Editor/) · [Download the offline HTML](https://github.com/hemp-dev/FTL-Save-Editor/releases/latest) · [Official FTL website](https://subsetgames.com/ftl.html)
 
 ## Edit a save
 
@@ -40,7 +40,7 @@ The app lives in `index.html` and runs without a build step. Run the save-format
 node --test
 ```
 
-Report reproducible problems in [GitHub Issues](https://github.com/hemp-dev/FTL-Save-Editror/issues). Include the game version, browser, affected screen, and steps to reproduce.
+Report reproducible problems in [GitHub Issues](https://github.com/hemp-dev/FTL-Save-Editor/issues). Include the game version, browser, affected screen, and steps to reproduce.
 
 ## Acknowledgments
 
