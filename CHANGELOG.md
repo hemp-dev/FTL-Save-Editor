@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- Edit damaged bars and ion stacks for installed ship systems.
+- Reallocate reactor power for supported systems at a clear beacon.
+- Review changes to system power, damage, and ion stacks before downloading your save.
+
 ## 0.2.0
 
 - Edit classic FTL profiles (`prof.sav`) and Advanced Edition profiles (`ae_prof.sav`) directly in your browser.
