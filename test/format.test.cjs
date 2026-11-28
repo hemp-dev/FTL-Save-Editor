@@ -209,3 +209,34 @@ test("room repairs and equipment transfers survive export without affecting unre
     if(version>2) assert.equal(reloaded.playerCombat.weaponModules.length,edited.weapons.length);
   }
 });
+
+test("system controls respect allocated power and persist damage and ion locks",()=>{
+  const {refit,editSystemBars,systemAllocations,reactorUsed,SHIPS}=vm.runInContext(
+    "({refit,editSystemBars,systemAllocations,reactorUsed,SHIPS})",context);
+  for(const version of [2,11]) {
+    const save=parseSave(fixture(version)),{model,originalStrings}=runCodec(save);
+    if(model.projectiles) model.projectiles=[];
+    refit(model,"PLAYER_SHIP_HARD");
+    const ship=model.playerShip, spec=SHIPS[ship.blueprint];
+    const shields=ship.systems.shields, initialPower=shields.power;
+    assert.throws(()=>editSystemBars(ship,"shields",spec,"damagedBars",shields.capacity),/available range/);
+    assert.throws(()=>editSystemBars(ship,"weapons",spec,"power",1),/locked/);
+    ship.reactor=reactorUsed(ship);
+    assert.equal(systemAllocations(ship,"engines",spec).maxPower,ship.systems.engines.power);
+
+    editSystemBars(ship,"shields",spec,"power",initialPower-1);
+    editSystemBars(ship,"shields",spec,"damagedBars",1);
+    editSystemBars(ship,"piloting",spec,"damagedBars",1);
+    shields.deionizationTicks=1200;
+    editSystemBars(ship,"shields",spec,"ionizedBars",3);
+    assert.throws(()=>editSystemBars(ship,"shields",spec,"power",0),/locked/);
+    const edited=runCodec(parseSave(runCodec(save,model,originalStrings))).model.playerShip;
+    assert.equal(edited.systems.shields.power,initialPower-1);
+    assert.equal(edited.systems.shields.damagedBars,1);
+    assert.equal(edited.systems.shields.ionizedBars,3);
+    assert.equal(edited.systems.shields.deionizationTicks,0);
+    assert.equal(edited.systems.piloting.power,0);
+    assert.equal(edited.systems.piloting.damagedBars,1);
+    if(version>2) assert.equal(edited.shieldState.layers,0);
+  }
+});

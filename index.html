@@ -125,6 +125,9 @@ body.loaded .hangar figure{display:none}
 .room:focus-visible{outline-offset:0;z-index:1}
 .room-inspector{background:#192225;border:1px solid var(--line);border-radius:8px;padding:14px;min-width:0;align-self:start}
 .room-controls{display:grid;gap:12px;margin-top:12px}
+.system-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:8px}
+.system-fields .room-meta{grid-column:1/-1}
+.system-fields .number-control{grid-template-columns:28px minmax(0,1fr) 28px}
 .room-meta{margin-top:4px}
 .room-tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .secondary{font:inherit;font-size:13px;font-weight:600;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:#202c30;color:var(--text);cursor:pointer}
@@ -1283,6 +1286,56 @@ function repairSystem(key,system) {
   Object.assign(system,{damagedBars:0,repairProgress:0,damageProgress:0});
   if(PASSIVE.has(key)) system.power=system.capacity;
 }
+function reactorUsed(ship) {
+  return Object.entries(ship.systems).reduce((total,[key,system])=>
+    total+(PASSIVE.has(key)?0:system.power || 0),0);
+}
+function systemAllocations(ship,key,spec) {
+  const sys=ship.systems[key],passive=PASSIVE.has(key);
+  const battery=sys.batteryPower || 0, room=spec?.systems[key]?.[0];
+  const zoltan=passive || room===undefined?0:ship.crew.filter(c=>
+    c.species==="energy" && c.playerControlled && c.health>0 && c.roomId===room && !c.mindControlled).length;
+  const loss=Math.max(0,sys.temporaryLoss || 0), divisor=Math.max(1,sys.temporaryDivisor || 1);
+  const maxUsable=Math.max(0,Math.min(sys.capacity-sys.damagedBars-loss,sys.temporaryCap ?? sys.capacity));
+  const maxPower=Math.max(0,Math.min(ship.reactor-reactorUsed(ship)+(sys.power || 0),
+    Math.floor(maxUsable/divisor)-battery-zoltan));
+  // Preserve power assigned to equipped items, crew, and the backup battery.
+  const allocated=passive?0:(sys.power || 0)+battery+zoltan;
+  const minLevel=Math.max(1,allocated+sys.damagedBars);
+  const maxDamage=Math.max(0,sys.capacity-allocated);
+  return {battery,zoltan,maxPower,maxDamage,minLevel};
+}
+function updateShieldLayers(ship,key) {
+  if(key!=="shields" || !ship.shieldState) return;
+  const sys=ship.systems.shields;
+  ship.shieldState.layers=Math.min(ship.shieldState.layers,Math.floor(Math.max(0,sys.capacity-sys.damagedBars)/2));
+}
+function editSystemBars(ship,key,spec,field,value) {
+  const sys=ship.systems[key], {minLevel,maxDamage,maxPower,battery,zoltan}=systemAllocations(ship,key,spec);
+  const limits={
+    capacity:[minLevel,SYSTEM_MAX[key] || sys.capacity],
+    power:[0,maxPower],
+    damagedBars:[0,maxDamage],
+    ionizedBars:[0,5]
+  };
+  const [min,max]=limits[field];
+  if(!Number.isInteger(value) || value<min || value>max)
+    throw Error("This value is outside the system’s available range.");
+  if(sys[field]===value) return;
+  if(field==="power" && (PASSIVE.has(key) || key==="weapons" || key==="droneControl" || sys.ionizedBars || sys.hacked))
+    throw Error("Reactor power is locked for this system.");
+  if(field==="ionizedBars" && (sys.ionizedBars<0 || sys.hacked))
+    throw Error("This system is locked by an active effect.");
+  const previous=sys[field];
+  sys[field]=value;
+  if(field==="damagedBars") Object.assign(sys,{repairProgress:0,damageProgress:0});
+  if(field==="ionizedBars") sys.deionizationTicks=0;
+  if(PASSIVE.has(key) && (field==="capacity" || field==="damagedBars")) sys.power=Math.max(0,sys.capacity-sys.damagedBars);
+  if(field==="capacity" || field==="damagedBars") updateShieldLayers(ship,key);
+  if(field==="power" && key==="shields" && ship.shieldState && value<previous)
+    ship.shieldState.layers=Math.min(ship.shieldState.layers,Math.floor((value+battery+zoltan)/2));
+}
+
 function systemState(capacity,power,ae) {
   if(!capacity) return {capacity:0};
   const state={capacity,power,damagedBars:0,ionizedBars:0,deionizationTicks:0,repairProgress:0,damageProgress:0};
@@ -1966,9 +2019,10 @@ function fieldButton(parent,title,value,onClick,disabled=false) {
   return button;
 }
 function numberChoice(parent,title,value,min,max,change,unit="") {
-  const select=choice(parent,title,value,range(min,max).map(n=>[n,n+unit]),v=>{
+  const options=range(min,max).map(n=>[n,n+unit]);
+  const select=choice(parent,title,value,options,v=>{
     change(Number(v));sync();
-  });
+  },options.length===1 && Number(value)===min);
   const controls=make("div"),decrease=step(-1,"−","Decrease "),increase=step(1,"+","Increase ");
   controls.className="number-control";
   select.before(controls);controls.append(decrease,select,increase);
@@ -2069,7 +2123,12 @@ function saveSummary(model=session.model) {
   put("difficulty","Difficulty",["Easy","Normal","Hard"][m.run.difficulty] ?? m.run.difficulty);
   resourceKeys.forEach((key,i)=>put(key,resourceLabels[i],s[key]));
   Object.entries(s.systems).forEach(([key,sys])=>{
-    if(sys.capacity) put(key,SYSTEM_NAMES[key],"Level "+sys.capacity+(sys.damagedBars?" · "+sys.damagedBars+" damaged":""));
+    if(!sys.capacity) return;
+    const state=["Level "+sys.capacity];
+    if(!PASSIVE.has(key)) state.push(sys.power+" reactor power");
+    if(sys.damagedBars) state.push(sys.damagedBars+" damaged");
+    if(sys.ionizedBars) state.push(sys.ionizedBars<0?"Locked":sys.ionizedBars+" ion");
+    put(key,SYSTEM_NAMES[key],state.join(" · "));
   });
   const spec=shipSpec(s.blueprint);
   s.rooms.forEach((r,i)=>{
@@ -2288,12 +2347,6 @@ function renderRoster(m) {
 }
 const shipSpec=id=>SHIPS[id] || (["PLAYER_SHIP_EASY","PLAYER_SHIP_TUTORIAL"].includes(id)?SHIPS.PLAYER_SHIP_HARD:null);
 const roomSymbols={shields:"SHD",engines:"ENG",oxygen:"O₂",weapons:"WPN",droneControl:"DRN",medbay:"MED",piloting:"PIL",sensors:"SNS",doors:"DRS",teleporter:"TEL",cloaking:"CLK",artillery:"ART",battery:"BAT",clonebay:"CLN",mindControl:"MND",hacking:"HCK"};
-function setSystemLevel(ship,key,level) {
-  const system=ship.systems[key];
-  system.capacity=level;
-  if(PASSIVE.has(key)) system.power=Math.max(0,level-system.damagedBars);
-  if(key==="shields" && ship.shieldState) ship.shieldState.layers=Math.min(ship.shieldState.layers,Math.floor(level/2));
-}
 function positionShipOnMap(ship) {
   const rooms=LAYOUTS[ship.blueprint].rooms;
   const stage=node("ship-map-stage"),map=node("blueprint"),hull=node("room-hull");
@@ -2346,8 +2399,9 @@ function renderRooms(m,spec) {
     const label=installed?SYSTEM_NAMES[installed]:keys.map(key=>SYSTEM_NAMES[key]).join(" / ");
     const fires=ship.rooms[i].tiles.filter(t=>t.fireHealth>0).length;
     const breaches=roomBreaches(ship,i,spec);
-    const damaged=ship.systems[installed]?.damagedBars || 0;
-    const warning=[fires?fires+(fires===1?" fire":" fires"):"",breaches.length?breaches.length+(breaches.length===1?" breach":" breaches"):"",damaged?damaged+" damaged bars":""].filter(Boolean).join(" · ");
+    const damaged=ship.systems[installed]?.damagedBars || 0, ion=ship.systems[installed]?.ionizedBars || 0;
+    const warning=[fires?fires+(fires===1?" fire":" fires"):"",breaches.length?breaches.length+(breaches.length===1?" breach":" breaches"):"",
+      damaged?damaged+" damaged bars":"",ion<0?"System locked":ion?ion+" ion":""].filter(Boolean).join(" · ");
     return {geometry,installed,candidates,label,warning,hasAvailable:add.some(key=>keys.includes(key))};
   });
   if(layoutSelection!==ship.blueprint) {
@@ -2422,8 +2476,30 @@ function renderRooms(m,spec) {
     }
     const controls=make("div");controls.className="room-controls";inspector.append(controls);
     if(key) {
-      const system=ship.systems[key], min=Math.max(1,(PASSIVE.has(key)?0:system.power||0)+(system.batteryPower||0)+(system.damagedBars||0));
-      numberChoice(controls,"System level",system.capacity,min,SYSTEM_MAX[key] || system.capacity,v=>setSystemLevel(ship,key,v));
+      const system=ship.systems[key];
+      const {minLevel,maxDamage,maxPower,battery}=systemAllocations(ship,key,spec);
+      const fields=make("div");fields.className="system-fields";controls.append(fields);
+      const change=(field,value)=>{editSystemBars(ship,key,spec,field,value);render();};
+      numberChoice(fields,"System level",system.capacity,minLevel,SYSTEM_MAX[key] || system.capacity,v=>change("capacity",v));
+      if(!PASSIVE.has(key) && key!=="weapons" && key!=="droneControl" && idle && !system.ionizedBars && !system.hacked) {
+        numberChoice(fields,"Reactor power",system.power,0,maxPower,v=>change("power",v));
+      } else if(!PASSIVE.has(key)) {
+        const reason=key==="weapons" || key==="droneControl"?"Power follows active equipment.":
+          !idle?"Save at a clear beacon to change power.":"Power is locked by an active effect.";
+        const note=make("p","Reactor power: "+system.power+". "+reason);
+        note.className="room-meta";fields.append(note);
+      }
+      numberChoice(fields,"Damaged bars",system.damagedBars,0,maxDamage,v=>change("damagedBars",v));
+      if(system.ionizedBars>=0 && !system.hacked) {
+        numberChoice(fields,"Ion stacks",system.ionizedBars,0,5,v=>change("ionizedBars",v));
+      } else {
+        const note=make("p","This system is locked by an active effect.");
+        note.className="room-meta";fields.append(note);
+      }
+      if(battery) {
+        const note=make("p","Backup battery power: "+battery);
+        note.className="room-meta";fields.append(note);
+      }
       if(remove.includes(key) && idle) {
         const title="Remove "+SYSTEM_NAMES[key];
         const button=secondaryButton(title,()=>edit(()=>changeLoadout(key,false),button));
@@ -2503,7 +2579,7 @@ function render() {
   node("refit-note").textContent=idle?"Changing ships replaces installed systems and equipment with the new ship’s starting loadout. Your crew, cargo, and supplies carry over.":"You can change ships and equipped items at a clear beacon.";
   const stats=node("stats");
   quantity(stats,"Hull",s,"hull",1,spec?.hull||30);
-  const used=Object.entries(s.systems).reduce((n,[k,sys])=>n+(PASSIVE.has(k)?0:sys.power||0),0);
+  const used=reactorUsed(s);
   quantity(stats,"Reactor",s,"reactor",Math.max(1,used),25);
   for(const [key,label] of [["fuel","Fuel"],["missiles","Missiles"],["droneParts","Drone parts"]]) quantity(stats,label,s,key,0,100);
   scrapField(stats,s.scrap,value=>s.scrap=value);

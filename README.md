@@ -19,7 +19,7 @@ Edit a single-player save for **FTL: Faster Than Light** in your web browser. Op
 
 ## What you can edit
 
-- **Ship** — hull, reactor, supplies, difficulty, systems, and room conditions. Use the interactive floor plan to select a room. At a clear beacon, compatible systems can be installed or removed. Changing ships opens a refit preview before you apply it.
+- **Ship** — hull, reactor, supplies, difficulty, systems, and room conditions. Select a room on the floor plan or use **Room or system** to edit its system level, damage, and ion stacks. At a clear beacon you can also reallocate reactor power for systems that draw it directly. At a clear beacon, compatible systems can be installed or removed. Changing ships opens a refit preview before you apply it.
 - **Crew** — names, species, health, and training. At a clear beacon, you can hire crew when there is room aboard.
 - **Equipment** — weapons, drones, augmentations, and cargo. Use the searchable slot pickers to replace equipment or move it to cargo when space is available.
 - **Review and undo** — inspect changes since opening the file or downloading your last copy, and undo recent edits.
