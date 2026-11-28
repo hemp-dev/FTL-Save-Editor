@@ -249,6 +249,17 @@ body.loaded .artwork-settings{margin:2px 0}
   #stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   #ship-fields{grid-template-columns:1fr}
 }
+.profile-ships{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.profile-card,.profile-group{border:1px solid var(--line);background:var(--console);border-radius:6px;padding:12px}
+.profile-card h3{margin:0 0 8px}
+.profile-card .grid{grid-template-columns:repeat(auto-fit,minmax(65px,1fr));gap:8px}
+.profile-card .profile-hull{display:block;width:144px;height:65px;margin:0 auto 10px}
+.profile-card select{padding-inline:6px 17px;background-position:right 5px center;background-size:8px;font-size:13px}
+.profile-group{margin:8px 0}
+.profile-group summary{padding:6px 0;min-height:36px}
+.profile-group .grid{margin-top:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+#profile-hangar>.room-meta{margin-bottom:12px}
+#profile-stats section>p{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -259,7 +270,7 @@ body.loaded .artwork-settings{margin:2px 0}
   <section class="hangar" aria-label="Save file">
     <div class="filebox" id="drop">
       <h2 id="filename">Open a saved run</h2>
-      <p id="filehint">Drop <code>continue.sav</code> here or choose it from your device.</p>
+      <p id="filehint">Open <code>continue.sav</code>, <code>ae_prof.sav</code>, or <code>prof.sav</code>.</p>
       <canvas class="game-art ship-art" id="ship-art" width="88" height="50" aria-hidden="true" hidden></canvas>
       <input type="file" id="file" class="hidden-file">
       <label for="file" class="button open"><b aria-hidden="true">↑</b> <span id="open-label">Choose save file</span></label>
@@ -283,6 +294,9 @@ body.loaded .artwork-settings{margin:2px 0}
       <button role="tab" id="tab-ship" type="button" aria-controls="ship" aria-selected="true">Ship</button>
       <button role="tab" id="tab-crew" type="button" aria-controls="crew" aria-selected="false" tabindex="-1">Crew</button>
       <button role="tab" id="tab-weapons" type="button" aria-controls="weapons" aria-selected="false" tabindex="-1">Equipment</button>
+      <button role="tab" id="tab-unlocks" type="button" aria-controls="unlocks" aria-selected="false" tabindex="-1" data-profile hidden>Unlocks</button>
+      <button role="tab" id="tab-achievements" type="button" aria-controls="achievements" aria-selected="false" tabindex="-1" data-profile hidden>Achievements</button>
+      <button role="tab" id="tab-records" type="button" aria-controls="records" aria-selected="false" tabindex="-1" data-profile hidden>Records</button>
     </div>
     <section class="panel" id="ship" role="tabpanel" aria-labelledby="tab-ship">
       <section class="ship-console" aria-labelledby="layout-title">
@@ -309,8 +323,11 @@ body.loaded .artwork-settings{margin:2px 0}
       <h3>Drones</h3><div id="drones" class="grid"></div>
       <h3>Augmentations</h3><div id="augments" class="grid"></div>
       <h3 id="cargo-title" tabindex="-1">Cargo hold</h3><div id="cargo" class="grid"></div></section>
+    <section class="panel" id="unlocks" role="tabpanel" aria-labelledby="tab-unlocks" hidden><h2>Ship unlocks</h2><div id="profile-hangar"></div></section>
+    <section class="panel" id="achievements" role="tabpanel" aria-labelledby="tab-achievements" hidden><h2>Achievements</h2><div id="profile-achievements"></div></section>
+    <section class="panel" id="records" role="tabpanel" aria-labelledby="tab-records" hidden><h2>Profile records</h2><div id="profile-stats"></div></section>
   </form>
-  <details class="location"><summary>Where can I find my save?</summary><dl><dt>macOS</dt><dd>~/Library/Application Support/FasterThanLight/continue.sav</dd><dt>Windows</dt><dd>Documents&#92;My Games&#92;FasterThanLight&#92;continue.sav</dd><dt>Linux</dt><dd>~/.local/share/FasterThanLight/continue.sav</dd></dl><p>Quit FTL before replacing your save. Keep a backup of the original file.</p></details>
+  <details class="location"><summary>Where can I find my files?</summary><p>The save folder also contains your profile, named <code>ae_prof.sav</code> or <code>prof.sav</code>.</p><dl><dt>macOS</dt><dd>~/Library/Application Support/FasterThanLight/continue.sav</dd><dt>Windows</dt><dd>Documents&#92;My Games&#92;FasterThanLight&#92;continue.sav</dd><dt>Linux</dt><dd>~/.local/share/FasterThanLight/continue.sav</dd></dl><p>Quit FTL before replacing your save. Keep a backup of the original file.</p></details>
 </main>
 <dialog id="editor-dialog" aria-labelledby="dialog-title">
   <div class="dialog-head"><h2 id="dialog-title"></h2><button class="secondary" id="close-dialog" type="button">Close</button></div>
@@ -1510,6 +1527,93 @@ async function readEquipmentArt(entries) {
   return result;
 }
 
+</script><script id="profile-format">
+const profileFamilies=["HARD","STEALTH","MANTIS","CIRCLE","FED","JELLY","ROCK","ENERGY","CRYSTAL","ANAEROBIC"];
+const profileShipIds=profileFamilies.map(key=>"PLAYER_SHIP_"+key);
+const profileShipAchievements=[
+  "UNITED_FEDERATION FULL_ARSENAL TOUGH_SHIP","STEALTH_DESTROY STEALTH_AVOID STEALTH_TACTICAL",
+  "MANTIS_CREW_DEAD MANTIS_SLAUGHTER MANTIS_SURVIVOR","ROBOTIC ONLY_DRONES IONED",
+  "FED_PATIENCE FED_DIPLOMACY FED_UPGRADE","SLUG_VISION SLUG_NEBULA SLUG_BIO",
+  "ROCK_FIRE ROCK_MISSILES ROCK_CRYSTAL","ENERGY_SHIELDS ENERGY_POWER ENERGY_MANPOWER",
+  "CRYSTAL_SHARD CRYSTAL_LOCKDOWN CRYSTAL_CLASH","LANIUS_ADVANCED LANIUS_SCRAP LANIUS_OXYGEN"
+].map(group=>group.split(" ").map(id=>"ACH_"+id));
+const profileGeneral="SECTOR_5 SECTOR_8 WIN_EASY WIN_NORMAL UNLOCK_ALL SCRAP SHIPS NO_UPGRADES PACIFIST NO_REPAIR NO_MISSILES NO_DRONES NO_BUYING NO_DEATH BURNING BAD_DODGING ONE_VOLLEY BOARDING_DRONE INVADE_SHIP SLICE_DICE SUFFOCATE".split(" ").map(id=>"ACH_"+id);
+const profileStatLabels=["Most ships defeated","Total ships defeated","Most beacons explored","Total beacons explored",
+  "Most scrap collected","Total scrap collected","Most crew hired","Total crew hired","Games played","Victories"];
+const profileCrewRecords=["Most repairs","Most combat kills","Most piloted evasions","Most jumps survived","Most skill masteries"];
+const profileDifficulties=["Easy","Normal","Hard"];
+const profileVictoryIds=new Set(profileShipIds.map(id=>id+"_VICTORY"));
+
+function parseProfile(bytes) {
+  const r=new Reader(bytes),version=r.int(),ae=version===9;
+  if(version!==4 && !ae) throw Error("Unsupported FTL profile format.");
+  r.decoder=new TextDecoder(ae?"utf-8":"windows-1252");
+  const tip=ae?r.count(2):null;
+  const achievements=r.list(()=>{
+    const id=r.string();
+    if(!/^[A-Za-z0-9_]+$/.test(id.value)) throw Error("Invalid achievement ID.");
+    const difficulty=r.count(ae?2:1);
+    const layouts=ae && profileVictoryIds.has(id.value)?Array.from({length:3},()=>{
+      const flag=r.int();
+      if(flag < -1 || flag > 2) throw Error("Invalid victory layout.");
+      return flag;
+    }):null;
+    return {id,difficulty,layouts};
+  },4096);
+  const unlocks=Array.from({length:12},()=>[r.bool(),...(ae?[r.bool()]:[])]);
+  function scores() {
+    return r.list(()=>{
+      const name=r.string(),ship=r.string(),value=r.int(),sector=r.int(),victory=r.bool();
+      const difficulty=r.count(ae?2:1);
+      return {name,ship,value,sector,victory,difficulty:ae?difficulty:1-difficulty,dlc:ae?r.bool():null};
+    },4096);
+  }
+  const top=scores(),best=scores();
+  const stats=profileStatLabels.map(()=>r.int());
+  const crew=profileCrewRecords.map(()=>({value:r.int(),name:r.string(),race:r.string(),male:r.bool()}));
+  return {version,ae,tip,achievements,unlocks,top,best,stats,crew,tail:bytes.subarray(r.pos)};
+}
+
+function writeProfile(p) {
+  const parts=[p.ae?words(p.version,p.tip):words(p.version),words(p.achievements.length)];
+  const string=field=>field.raw?join([words(field.raw.length),field.raw]):encodeString(field.value,p.ae?"utf-8":"windows-1252");
+  for(const {id,difficulty,layouts} of p.achievements)
+    parts.push(string(id),words(difficulty,...(layouts || [])));
+  for(const flags of p.unlocks) parts.push(words(...flags));
+  for(const list of [p.top,p.best]) {
+    parts.push(words(list.length));
+    for(const {name,ship,value,sector,victory,difficulty,dlc} of list)
+      parts.push(string(name),string(ship),words(value,sector,victory,p.ae?difficulty:1-difficulty,...(p.ae?[dlc]:[])));
+  }
+  parts.push(words(...p.stats));
+  for(const {value,name,race,male} of p.crew) parts.push(words(value),string(name),string(race),words(male));
+  return join([...parts,p.tail]);
+}
+
+function profileAchievement(p,id) {
+  return p.achievements.find(a=>a.id.value===id);
+}
+function setProfileAchievement(p,id,difficulty) {
+  if(difficulty<0) {
+    p.achievements=p.achievements.filter(a=>a.id.value!==id);
+    return;
+  }
+  const previous=profileAchievement(p,id);
+  if(previous) previous.difficulty=difficulty;
+  else p.achievements.push({id:{value:id},difficulty,layouts:p.ae && profileVictoryIds.has(id)?[difficulty,-1,-1]:null});
+}
+function profileTypeB(p,index) {
+  return profileShipAchievements[index].filter(id=>profileAchievement(p,id)).length>=2;
+}
+function setProfileTypeB(p,index,unlocked) {
+  const ids=profileShipAchievements[index], earned=ids.filter(id=>profileAchievement(p,id));
+  if(unlocked) {
+    const missing=ids.filter(id=>!earned.includes(id)).slice(0,Math.max(0,2-earned.length));
+    for(const id of missing) setProfileAchievement(p,id,0);
+  } else {
+    for(const id of earned.slice(1)) setProfileAchievement(p,id,-1);
+  }
+}
 </script><script>
 const $ = id => document.getElementById(id);
 const make = (tag, text) => {
@@ -1552,12 +1656,13 @@ let layoutSelection="", selectedRoom=0, comparison=new Map(), changes=[];
 let dialogTrigger;
 const equalBytes=(a,b)=>a.length===b.length && a.every((v,i)=>v===b[i]);
 function saveBytes() {
+  if(session.profile) return writeProfile(session.profile);
   return session.model ? runCodec(session.save,session.model,session.strings)
     : exportSave(session.save,{...session.edits,cargo:session.edits.cargo.filter(Boolean)});
 }
 function showEditState() {
   const dirty=!equalBytes(currentBytes,downloadedBytes);
-  const message=dirty?"Unsaved changes":hasDownloaded?"Copy downloaded":"Save loaded";
+  const message=dirty?"Unsaved changes":hasDownloaded?"Copy downloaded":session.profile?"Profile loaded":"Save loaded";
   node("edit-state").textContent=message;
   node("mobile-state").textContent=message;
   node("edit-state").classList.toggle("changed",dirty);
@@ -1568,18 +1673,19 @@ function showEditState() {
 }
 function showTab(id,focus=false) {
   for(const tab of document.querySelectorAll('[role="tab"]')) {
-    const active=tab.getAttribute("aria-controls")===id;
+    const active=!tab.hidden && tab.getAttribute("aria-controls")===id;
     tab.setAttribute("aria-selected",String(active));tab.tabIndex=active?0:-1;
     node(tab.getAttribute("aria-controls")).hidden=!active;
     if(active && focus) tab.focus();
   }
 }
 const tabs=[...document.querySelectorAll('[role="tab"]')];
-tabs.forEach((tab,i)=>{
+tabs.forEach(tab=>{
   tab.onclick=()=>showTab(tab.getAttribute("aria-controls"));
   tab.onkeydown=e=>{
-    const dest={ArrowRight:(i+1)%tabs.length,ArrowLeft:(i+tabs.length-1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
-    if(dest!==undefined){e.preventDefault();showTab(tabs[dest].getAttribute("aria-controls"),true);}
+    const visible=tabs.filter(t=>!t.hidden),i=visible.indexOf(tab),count=visible.length;
+    const dest={ArrowRight:(i+1)%count,ArrowLeft:(i+count-1)%count,Home:0,End:count-1}[e.key];
+    if(dest!==undefined){e.preventDefault();showTab(visible[dest].getAttribute("aria-controls"),true);}
   };
 });
 const node=id=>document.getElementById(id);
@@ -1830,7 +1936,7 @@ function edit(change,control) {
     }
     showEditState();node("feedback").className="";node("feedback").textContent="";
   } catch(error) {
-    session=decodeSession(previous,session.save.encoding);
+    session=decodeSession(previous,session.save?.encoding,Boolean(session.profile));
     displaySession();
     node("feedback").className="error";node("feedback").textContent=error.message;
   }
@@ -1887,8 +1993,11 @@ function quantity(parent,title,obj,key,min,max) {
   numberChoice(parent,title,obj[key],min,max,value=>obj[key]=value);
 }
 function scrapField(parent,value,change,max=Math.min(2147483647,Math.max(9999,Math.floor(value/100)*100+99))) {
-  const trigger=fieldButton(parent,"Scrap",String(value),()=>searchDialog({
-    title:"Scrap",trigger,current:String(value),label:"Find an amount",inputMode:"numeric",
+  amountField(parent,"Scrap",value,change,max);
+}
+function amountField(parent,title,value,change,max) {
+  const trigger=fieldButton(parent,title,String(value),()=>searchDialog({
+    title,trigger,current:String(value),label:"Find an amount",inputMode:"numeric",
     options:query=>{
       if(query) {
         const n=Number(query);
@@ -1932,6 +2041,7 @@ const playableCrew=ship=>ship.crew.filter(c=>c.playerControlled && !c.enemyBoard
 const resourceKeys=["hull","fuel","droneParts","missiles","scrap","reactor"];
 const resourceLabels=["Hull","Fuel","Drone parts","Missiles","Scrap","Reactor"];
 function saveSummary(model=session.model) {
+  if(session.profile) return profileSummary(session.profile);
   const fields=new Map();
   const put=(key,label,value,identity=value)=>fields.set(key,{label,value:String(value),identity});
   function list(label,items) {
@@ -2480,16 +2590,188 @@ function renderBasic() {
   shipArt(save.graphics);node("plan-label").textContent=save.name.value;
 }
 
-function decodeSession(bytes,encoding) {
-  const save=parseSave(bytes,encoding);let decoded;
+const profileBoolean=[[0,"Locked"],[1,"Unlocked"]];
+const profileOutcome=[[0,"Defeat"],[1,"Victory"]];
+const profileGeneralNames=[
+  "Reach sector 5","Reach sector 8","Win on Easy","Win on Normal","Unlock all Type A ships",
+  "Collect scrap across runs","Defeat ships across runs","Reach sector 5 without upgrades",
+  "Reach sector 5 without attacking","Reach sector 5 without repairing the hull",
+  "Reach sector 8 without missiles or bombs","Reach sector 8 without drones","Reach sector 8 without buying supplies at a store",
+  "Reach sector 8 without losing crew","Set every enemy tile on fire","Miss five evasions with fully powered engines",
+  "Destroy a ship in one opening volley","Defeat four crew with a boarding drone","Win with your entire crew aboard the enemy ship",
+  "Hit every room with a beam within five seconds","Reduce an enemy ship to 5% oxygen"
+];
+const shipAchievementNames=[
+  ["Six different crew species","Install 11 systems","Repair to full hull after reaching 1 HP"],
+  ["Destroy a healthy enemy in one cloak","Avoid nine damage in one cloak","Reach sector 8 without hazards"],
+  ["Defeat 20 crews before sector 6","Defeat five crew without taking hull damage or losing crew","Win with your last crew member"],
+  ["Run three drones at once","Win using drones alone","Ionize four systems at once"],
+  ["Win with artillery and take no hull damage","Use four blue crew options before sector 5","Reach sector 5 without upgrading Weapons"],
+  ["See every enemy room without Sensors","Visit 30 nebula beacons before sector 8","Defeat three crew with one Anti-Bio Beam shot"],
+  ["Defeat a burning enemy crew member","Defeat a defense drone ship with missiles alone","Discover the hidden sector"],
+  ["Win before the Zoltan Shield falls","Supply 29 power to systems at once","Reach sector 5 without upgrading the reactor"],
+  ["Destroy an enemy with Crystal Vengeance","Trap four enemy crew in one room","Destroy 15 Rock ships"],
+  ["Activate Hacking, Mind Control, and Backup Battery together","Hold at least 600 scrap","Reach sector 8 at 20% oxygen or less"]
+];
+const profileAchievementName=id=>{
+  const general=profileGeneral.indexOf(id);
+  if(general>=0) return profileGeneralNames[general];
+  const special=id.match(/^(PLAYER_SHIP_[A-Z]+)_(QUEST|VICTORY)$/);
+  if(special) return FAMILIES[special[1].split("_")[2]]+(special[2]==="QUEST"?" unlock quest":" victory");
+  const familyIndex=profileShipAchievements.findIndex(ids=>ids.includes(id));
+  if(familyIndex>=0) return shipAchievementNames[familyIndex][profileShipAchievements[familyIndex].indexOf(id)];
+  return "Recorded achievement · "+id.replace(/^ACH_/,"").replaceAll("_"," ").toLowerCase();
+};
+const difficultyName=value=>profileDifficulties[value] || "Not earned";
+function profileLayoutLabels(p,index) {
+  const flags=p.unlocks[index];
+  const layouts=[["A",flags[0]],["B",Number(profileTypeB(p,index))]];
+  if(p.ae && SHIPS[profileShipIds[index]+"_3"]) layouts.push(["C",flags[1]]);
+  return layouts;
+}
+function profileSummary(p) {
+  const fields=new Map();
+  const put=(key,label,value,identity=value)=>fields.set(key,{label,value:String(value),identity});
+  for(const [i,family] of profileFamilies.slice(0,p.ae?10:9).entries()) {
+    for(const [type,value] of profileLayoutLabels(p,i))
+      put("layout"+i+type,FAMILIES[family]+" Type "+type,value?"Unlocked":"Locked");
+  }
+  for(const {id,difficulty,layouts} of p.achievements) {
+    const value=id.value;
+    const layoutDetails=layouts?.map((level,i)=>"Type "+"ABC"[i]+" "+difficultyName(level)).join(" · ");
+    put("achievement"+value,profileAchievementName(value),[difficultyName(difficulty),layoutDetails].filter(Boolean).join(" · "));
+  }
+  for(const [key,records] of [["Top score",p.top],["Ship best",p.best]]) {
+    records.forEach((r,i)=>{
+      const name=r.name.value, ship=shipLabel(r.ship.value), outcome=r.victory?"Victory":"Defeat";
+      const result=[name,ship,"Score "+r.value,"Sector "+r.sector,outcome,difficultyName(r.difficulty),p.ae?(r.dlc?"AE on":"AE off"):""];
+      put(key+i,key+" "+(i+1),result.filter(Boolean).join(" · "),JSON.stringify([r.ship.value,...result]));
+    });
+  }
+  profileStatLabels.forEach((label,i)=>put("stat"+i,label,p.stats[i]));
+  profileCrewRecords.forEach((label,i)=>put("crewRecord"+i,label,p.crew[i].value));
+  return fields;
+}
+function renderProfile(p) {
+  const hangar=node("profile-hangar"),achievements=node("profile-achievements"),stats=node("profile-stats");
+  const expanded=new Set([...document.querySelectorAll("details[data-profile-group][open]")].map(row=>row.dataset.profileGroup));
+  const shipCount=p.ae?10:9;
+  const difficulties=profileDifficulties.slice(0,p.ae?3:2).map((label,i)=>[i,label]);
+  const achievementOptions=[[-1,"Not earned"],...difficulties];
+  for(const root of [hangar,achievements,stats]) root.replaceChildren();
+  function group(parent,title,open=false) {
+    const row=make("details"),body=make("div");
+    row.className="profile-group";row.dataset.profileGroup=title;row.open=open || expanded.has(title);
+    body.className="grid";row.append(make("summary",title),body);parent.append(row);
+    return body;
+  }
+
+  const help=make("p","Type B is earned through two ship achievements. Changing Type B adjusts those achievements.");
+  help.className="room-meta";hangar.append(help);
+  const ships=make("div");ships.className="profile-ships";hangar.append(ships);
+  for(const [i,id] of profileShipIds.slice(0,shipCount).entries()) {
+    const card=make("section");card.className="profile-card";
+    const family=FAMILIES[profileFamilies[i]];
+    card.append(make("h3",family),artCanvas("ship",SHIPS[id].gfx,144,65,"profile-hull"));
+    const controls=make("div");controls.className="grid";card.append(controls);ships.append(card);
+    for(const [type,value] of profileLayoutLabels(p,i)) {
+      const control=choice(controls,"Type "+type,value,profileBoolean,v=>{
+        if(type==="B") {setProfileTypeB(p,i,v==="1");renderProfile(p);}
+        else p.unlocks[i][type==="A"?0:1]=Number(v);
+      });
+      control.setAttribute("aria-label",family+" Type "+type);
+      control.dataset.focusKey=id+type;
+    }
+  }
+  const general=group(achievements,"General achievements");
+  function achievementField(parent,id) {
+    const record=profileAchievement(p,id);
+    const control=choice(parent,profileAchievementName(id),record?.difficulty ?? -1,achievementOptions,v=>{
+      setProfileAchievement(p,id,Number(v));
+      if(profileVictoryIds.has(id) || profileShipAchievements.some(ids=>ids.includes(id))) renderProfile(p);
+    });
+    control.dataset.focusKey=id;
+    if(!record?.layouts) return;
+    record.layouts.forEach((level,i)=>{
+      if(i===2 && !SHIPS[id.replace("_VICTORY","_3")] && level<0) return;
+      const title="Type "+"ABC"[i]+" victory";
+      const select=choice(parent,title,level,achievementOptions,v=>{
+        record.layouts[i]=Number(v);
+        if(record.layouts.some(n=>n>=0)) record.difficulty=Math.max(...record.layouts);
+        renderProfile(p);
+      });
+      select.setAttribute("aria-label",profileAchievementName(id)+" · "+title);
+      select.dataset.focusKey=id+i;
+    });
+  }
+  for(const id of profileGeneral) achievementField(general,id);
+  const catalog=new Set(profileGeneral);
+  for(const [i,ids] of profileShipAchievements.slice(0,shipCount).entries()) {
+    const ship=profileShipIds[i],family=FAMILIES[profileFamilies[i]],fields=group(achievements,family+" achievements");
+    const available=p.ae?[...ids,...(["HARD","CIRCLE","ANAEROBIC"].includes(profileFamilies[i])?[]:[ship+"_QUEST"]),ship+"_VICTORY"]:ids;
+    for(const id of available) {catalog.add(id);achievementField(fields,id);}
+  }
+  const other=[...new Set(p.achievements.map(a=>a.id.value).filter(id=>!catalog.has(id)))];
+  if(other.length) {
+    const fields=group(achievements,"Other recorded achievements");
+    for(const id of other) achievementField(fields,id);
+  }
+
+  const totals=group(stats,"Run statistics");
+  profileStatLabels.forEach((label,i)=>amountField(totals,label,p.stats[i],v=>p.stats[i]=v,2147483647));
+  const crewRecords=group(stats,"Crew records");
+  profileCrewRecords.forEach((label,i)=>{
+    const r=p.crew[i];
+    amountField(crewRecords,label+(r.name.value?" · "+r.name.value:""),r.value,v=>r.value=v,2147483647);
+  });
+  for(const [title,list] of [["Top scores",p.top],["Best scores by ship",p.best]]) {
+    const section=make("section");section.append(make("h3",title));stats.append(section);
+    if(!list.length) section.append(make("p","No scores recorded."));
+    list.forEach((r,i)=>{
+      const body=group(section,(i+1)+". "+(r.name.value || shipLabel(r.ship.value)));
+      amountField(body,"Score",r.value,v=>r.value=v,2147483647);
+      const shipOptions=Object.keys(SHIPS).filter(id=>p.ae || !SHIPS[id].ae).map(id=>[id,shipLabel(id)]);
+      if(!shipOptions.some(([id])=>id===r.ship.value)) shipOptions.unshift([r.ship.value,"Current ship"]);
+      choice(body,"Ship model",r.ship.value,shipOptions,id=>r.ship={value:id});
+      numberChoice(body,"Sector",r.sector,1,8,v=>r.sector=v);
+      choice(body,"Outcome",r.victory,profileOutcome,v=>r.victory=Number(v));
+      choice(body,"Difficulty",r.difficulty,difficulties,v=>r.difficulty=Number(v));
+      if(p.ae) choice(body,"Advanced Edition",r.dlc,[[0,"Off"],[1,"On"]],v=>r.dlc=Number(v));
+    });
+  }
+}
+
+function decodeSession(bytes,encoding,preferProfile=false) {
+  const format=new Reader(bytes).int();
+  if(format===4 || (format===9 && preferProfile)) {
+    try {return {profile:parseProfile(bytes)};}
+    catch(error) {if(format===4) throw error;}
+  }
+  let save;
+  try {save=parseSave(bytes,encoding);}
+  catch(error) {
+    if(format===9 && !preferProfile) return {profile:parseProfile(bytes)};
+    throw error;
+  }
+  let decoded;
   try { decoded=runCodec(save); } catch { /* Custom layouts may only have a readable prefix. */ }
   if(decoded && LAYOUTS[decoded.model.playerShip.blueprint]) return {save,model:decoded.model,strings:decoded.originalStrings};
   return {save,edits:{fields:new Map(),weapons:(save.weapons||[]).map(w=>w.id),cargo:[...(save.cargo||[])]}};
 }
 function displaySession() {
-  if(session.model) render();else renderBasic();
-  node("filename").textContent=session.model?.playerShip.name || session.save.name.value;
-  node("filehint").textContent=loadedFileName+" · Sector "+session.save.sector;
+  const profile=session.profile;
+  const selectedTab=tabs.find(tab=>!tab.hidden && tab.getAttribute("aria-selected")==="true");
+  for(const tab of tabs) tab.hidden=tab.hasAttribute("data-profile")!==Boolean(profile);
+  if(profile) {
+    renderProfile(profile);shipArt("");
+    node("filename").textContent=profile.ae?"Advanced Edition profile":"Classic FTL profile";
+    node("filehint").textContent=loadedFileName;
+  } else {
+    if(session.model) render();else renderBasic();
+    node("filename").textContent=session.model?.playerShip.name || session.save.name.value;
+    node("filehint").textContent=loadedFileName+" · Sector "+session.save.sector;
+  }
+  showTab(selectedTab && !selectedTab.hidden?selectedTab.getAttribute("aria-controls"):profile?"unlocks":"ship");
   node("filename").setAttribute("aria-level","1");node("open-label").textContent="Change file";
   node("editor").hidden=false;node("toolbar").hidden=false;
   if(!document.body.classList.contains("loaded")) node("artwork-settings").open=false;
@@ -2497,7 +2779,7 @@ function displaySession() {
 }
 node("undo").onclick=()=>{
   if(!undoStack.length)return;
-  const bytes=undoStack.at(-1),next=decodeSession(bytes,session.save.encoding);
+  const bytes=undoStack.at(-1),next=decodeSession(bytes,session.save?.encoding,Boolean(session.profile));
   const expanded=[...document.querySelectorAll(".crew-row")].map(row=>row.open);
   undoStack.pop();currentBytes=bytes;session=next;
   displaySession();
@@ -2508,20 +2790,20 @@ node("undo").onclick=()=>{
 async function openFile(file) {
   if(!file)return;
   const serial=++loadId;
-  node("status").className="";node("status").textContent="Reading save…";
+  node("status").className="";node("status").textContent="Reading FTL file…";
   try {
     const bytes=new Uint8Array(await file.arrayBuffer());if(serial!==loadId)return;
-    const next=decodeSession(bytes);
+    const next=decodeSession(bytes,undefined,/^(?:ae_)?prof\.sav$/i.test(file.name));
     if(session && !equalBytes(currentBytes,downloadedBytes) && !window.confirm("Open another file and discard your unsaved changes?")) {
       node("status").textContent="";return;
     }
     session=next;loadedFileName=file.name;hasDownloaded=false;undoStack=[];currentBytes=bytes;downloadedBytes=bytes;
     layoutSelection="";comparison=saveSummary();
-    node("feedback").textContent="";node("status").textContent="";displaySession();showTab("ship");
+    node("feedback").textContent="";node("status").textContent="";displaySession();showTab(next.profile?"unlocks":"ship");
   } catch {
     if(serial!==loadId)return;
     node("status").className="error";
-    node("status").textContent="Couldn’t read this file. Choose a continue.sav file from FTL or FTL: Advanced Edition."+(session?" Your edits are still open in the editor.":"");
+    node("status").textContent="Couldn’t read this file. Choose continue.sav, ae_prof.sav, or prof.sav from FTL."+(session?" Your edits are still open in the editor.":"");
   }
 }
 node("file").onchange=e=>{openFile(e.target.files[0]);e.target.value="";};
@@ -2532,11 +2814,15 @@ node("editor").onsubmit=e=>{
   e.preventDefault();if(!session)return;
   try{
     const bytes=saveBytes();
-    const check=parseSave(bytes,session.save.encoding);
-    if(session.model) runCodec(check);
+    const filename=session.profile?(session.profile.ae?"ae_prof.sav":"prof.sav"):"continue.sav";
+    if(session.profile) parseProfile(bytes);
+    else {
+      const check=parseSave(bytes,session.save.encoding);
+      if(session.model) runCodec(check);
+    }
     const url=URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"})),a=make("a");
-    a.href=url;a.download="continue.sav";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
-    downloadedBytes=bytes;hasDownloaded=true;comparison=saveSummary();showEditState();node("feedback").className="";node("feedback").textContent="Your copy of continue.sav is ready to download.";
+    a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+    downloadedBytes=bytes;hasDownloaded=true;comparison=saveSummary();showEditState();node("feedback").className="";node("feedback").textContent="Your copy of "+filename+" is ready to download.";
   }catch(error){node("feedback").className="error";node("feedback").textContent="Couldn’t export the save. "+error.message;}
 };
 drawPlan(LAYOUTS.PLAYER_SHIP_HARD);

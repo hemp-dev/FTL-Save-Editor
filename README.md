@@ -1,6 +1,6 @@
 # FTL Save Editor
 
-Edit a single-player save for **FTL: Faster Than Light** in your web browser. Open `continue.sav`, make your changes, and download an edited copy. The editor runs as a static web page. Your save and any game artwork you select stay on your device.
+Edit a single-player save for **FTL: Faster Than Light** in your web browser. Open a run or profile, make your changes, and download an edited copy. The editor runs as a static web page. Your save and any game artwork you select stay on your device.
 
 [Open the web editor](https://hemp-dev.github.io/FTL-Save-Editor/) · [Download the offline HTML](https://github.com/hemp-dev/FTL-Save-Editor/releases/latest) · [Official FTL website](https://subsetgames.com/ftl.html)
 
@@ -24,13 +24,23 @@ Edit a single-player save for **FTL: Faster Than Light** in your web browser. Op
 - **Equipment** — weapons, drones, augmentations, and cargo. Use the searchable slot pickers to replace equipment or move it to cargo when space is available.
 - **Review and undo** — inspect changes since opening the file or downloading your last copy, and undo recent edits.
 
+## Edit a profile
+
+Open `ae_prof.sav` for Advanced Edition or `prof.sav` for classic FTL. Both files use the save folder listed above.
+
+- **Unlocks** manages ship layouts. Type B follows the ship's achievements, so toggling it adjusts those achievements. Type C appears for supported Advanced Edition ships.
+- **Achievements** edits general and ship achievements, including victory difficulty by layout in Advanced Edition.
+- **Records** edits run statistics, crew record amounts, and existing scores.
+
+The editor exports a copy using the standard filename for the loaded profile format. Review changes and use Undo the same way as for runs.
+
 ## Game artwork
 
 Choose **Load FTL artwork** and select `ftl.dat`, or both `data.dat` and `resource.dat`, from your own installation. On macOS the files are under `FTL.app/Contents/Resources`. The app can remember the selected artwork in the current browser. The release uses the archive you provide to display ship hulls, crew, equipment, and game icons.
 
 ## Compatibility
 
-The editor supports vanilla FTL save formats 2, 7, 8, 9, and 11, including Advanced Edition. For custom ship layouts, available edits depend on which fields the editor can recognize. A saved run uses `continue.sav`. Profile files such as `ae_prof.sav` are outside this editor's scope.
+The editor supports vanilla FTL save formats 2, 7, 8, 9, and 11, including Advanced Edition. For custom ship layouts, available edits depend on which fields the editor can recognize. Vanilla profiles use format 9 (`ae_prof.sav`) or format 4 (`prof.sav`).
 
 ## Development
 
